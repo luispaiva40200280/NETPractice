@@ -97,13 +97,85 @@ TCP provides reliable, ordered delivery between applications; IP addresses and r
 
 ## Levels 8 to 10
 
-The last three reference topologies combine multiple LANs, routers, gateways, and Internet reachability. Their address patterns contain ranges and shared placeholders (for example `[a]`, `[b]`, or `[1-254]`), so the exact addresses can vary. Treat the descriptions below as a way to reason through the topology—not as a fixed answer key. In each level, trust the live interface's editable fields and **Check again** results.
+The last three reference topologies combine multiple LANs, routers, gateways, and Internet reachability. Their address patterns contain ranges and shared placeholders (for example `[a]`, `[b]`, or `[1-254]`), so the exact addresses can vary. The diagrams below are derived from the `hosts`, `links`, and `ifs` entries in `confgurations_levels_js/level8.js`, `level9.js`, and `level10.js`.
 
-| Level | Topology and objectives | A sensible way to solve it |
-| --- | --- | --- |
-| **8** | Two end hosts connect through separate interfaces on a transit router; a gateway router connects that transit network to the Internet. The objectives include host-to-host and host-to-Internet reachability. | Start with each directly connected pair: put each host and its router interface in the same subnet, using the required fixed prefix where one is given. Configure the hosts' gateways to their local router interfaces. Then make the transit routers' connected link addresses compatible, add a route from the gateway router to the remote host LAN via the transit router, and verify that the transit router has a return/default path toward the gateway router. Check Internet-facing routes last. |
-| **9** | A switch joins two hosts on one LAN. Two routers connect that LAN, another routed link, and separate host networks; the objectives combine local, cross-router, and Internet reachability. | Give the switch-connected hosts and the LAN-facing router interface addresses in the same subnet. Configure each host's default gateway to that interface. Next, make the inter-router link addresses share a subnet, then route each remote LAN through the adjacent router. Keep routes specific to the destination network and confirm that the return routes exist. Finally check the Internet-bound path and the Internet-side routes. |
-| **10** | A switch connects two hosts to one router LAN. A second router links that router to another host LAN and the Internet; the objectives check reachability across these segments. | First align the two switch-connected hosts with the router's LAN interface and configure their gateways. Then align the inter-router interfaces and configure the second router's host-LAN interface and that host's gateway. Ensure routes cover the remote LANs and that the Internet-facing route is present. For every objective, trace the path forward and back; a host-to-host test can fail even when the outbound route alone looks correct. |
+### Level 8
+
+```mermaid
+flowchart LR
+    I["Internet\n8.8.8.8 /16"]
+    R1["R1 · gate.non-real.com\nInternet interface: 163.[a].250.12 /28"]
+    R2["R2 · transit.my-isp.org\nR21: 10.0.0.2\nR22: 192.168.0.254 /24\nR23: 7.8.9.10 /18"]
+    C["C · office.non-real.com\nC1: 192.168.0.1 /24"]
+    D["D · home.non-real.com\nD1: 7.9.10.11 /28"]
+
+    I --- R1
+    R1 --- R2
+    R2 --- C
+    R2 --- D
+
+    C -. "Goal: C ↔ D" .- D
+    C -. "Goal: C ↔ Internet" .- I
+    D -. "Goal: D ↔ Internet" .- I
+```
+
+**How to solve it:** Make C and R2 share `192.168.0.0/24`, and make D and R2 share D's fixed `/28` network. Put R1 and R2 on the `10.0.0.0/24` transit segment. Configure C and D with their local gateway addresses, then add R1's route for `192.168.0.0/26` toward R2 and R2's route for `10.0.0.0/8` toward R1. Verify the route both ways and finish with the Internet/default route.
+
+### Level 9
+
+```mermaid
+flowchart LR
+    I["Internet\n163.172.250.1 /28"]
+    R1["R1 · proton\nR11: LAN / switch\nR12: Internet link /28\nR13: toward R2"]
+    S[("S · neutron\nLayer 2 switch")]
+    A["A · meson\nA1: 192.168.[g].2 /24"]
+    B["B · ion\nB1: 192.168.[h].42 /16"]
+    R2["R2 · boson\nR21: toward R1 /30\nR22: 10.0.0.254 /24\nR23: 8.8.8.8 /18"]
+    C["C · cation\nC1: 10.0.0.1 /24"]
+    D["D · gluon\nD1: [j].[k].19.131 /26"]
+
+    I --- R1
+    R1 --- S
+    S --- A
+    S --- B
+    R1 --- R2
+    R2 --- C
+    R2 --- D
+
+    A -. "Goal: A ↔ B" .- B
+    C -. "Goal: C ↔ D" .- C
+```
+
+**How to solve it:** Put A, B, and R1's switch-facing interface on a valid common LAN. C and R2's `R22` interface belong to `10.0.0.0/24`. D and R2's `R23` interface must share the randomized `/18` network. Configure R1–R2 as a distinct `/30` link, route remote networks toward the correct adjacent router, and add default routes for Internet reachability. Trace R1, R2, and the Internet routes in both directions.
+
+### Level 10
+
+```mermaid
+flowchart LR
+    I["Internet\n163.172.250.1 /28"]
+    R1["R1 · Router one\nR11: [a].[b].[c].1 /25\nR12: 163.172.250.12 /28\nR13: toward R2"]
+    S[("S1 · Switch one\nLayer 2 switch")]
+    H1["H1 · Host one\nH11: [a].[b].[c].2"]
+    H2["H2 · Host two\n192.168.42.42"]
+    R2["R2 · Router two\nR21: toward R1 /30\nR22: 10.0.0.254 /24\nR23: 8.8.8.8"]
+    H3["H3 · Host three\n192.168.0.1 /24"]
+    H4["H4 · Host four\n[a].[b].[c].131 /26"]
+
+    I --- R1
+    R1 --- S
+    S --- H1
+    S --- H2
+    R1 --- R2
+    R2 --- H3
+    R2 --- H4
+
+    H1 -. "Goal: H1 ↔ H2" .- H2
+    H3 -. "Goal: H3 ↔ H4" .- H4
+    H1 -. "Goal: H1 ↔ Internet" .- I
+    H3 -. "Goal: H3 ↔ Internet" .- I
+```
+
+**How to solve it:** Align H1 and H2 with R1's switch-facing `/25` LAN and set their gateway to R1. Align H3 with R2's `10.0.0.0/24` interface and H4 with R2's `/26` interface. Configure R1–R2 as a compatible `/30` link. R1 needs routes for both the `10.0.0.0/8` side and the H4 `/26` destination, while R2 needs a default route toward R1; keep all gateway and return routes consistent. Test every pair from the objectives, including both directions.
 
 ### A repeatable troubleshooting checklist
 
