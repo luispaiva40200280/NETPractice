@@ -1,4 +1,4 @@
-*This project has been created as part of the 42 curriculum by lpaiva.*
+*This project has been created as part of the 42 **curriculum** by lpaiva.*
 
 <div align="center">
 
@@ -31,7 +31,15 @@ This repository contains the project subject, networking reference notes, media 
    ./run.sh
    ```
 
-   The script starts the local training server and opens the interface in a browser. If it does not open automatically, follow the script's output to open the local page.
+*  If the “run.sh” script does not function properly, you can access the project manually by:
+
+```bash
+python3 -m http.server 49242” (you may change the port number) 
+```
+
+ +  Then in your web browser navigate to the URL ==🟢`“http://localhost:49242”`== (or any other port you may have chosen).
+
++ The script starts the local training server and opens the interface in a browser. If it does not open automatically, follow the script's output to open the local page.
 3. Enter your 42 login to associate exported configurations with your account. Use the **Evaluation** tab to generate randomized practice networks.
 
 > The training archive and `run.sh` are provided through the 42 project page; they are not included in this repository.
@@ -53,11 +61,15 @@ An IPv4 address is 32 bits, written as four decimal octets (for example, `192.16
 
 For two devices to communicate directly through the same link, their addresses must belong to the same IP subnet. Check that each address is valid for its subnet and is not the network or broadcast address. Avoid overlapping subnets on separate router interfaces.
 
-| CIDR | Subnet mask | Usable host addresses* |
-| --- | --- | ---: |
-| `/24` | `255.255.255.0` | 254 |
-| `/26` | `255.255.255.192` | 62 |
-| `/30` | `255.255.255.252` | 2 |
+| CIDR  | Subnet mask       | Usable host addresses | CIDR  | Subnet mask       | Usable host addresses |
+| ----- | ----------------- | :-------------------- | ----- | ----------------- | --------------------- |
+| `/19` | `255.255.224.0`   | 8,190                 | `/25` | `255.255.255.128` | 126                   |
+| `/20` | `255.255.240.0`   | 4,094                 | `/26` | `255.255.255.192` | 62                    |
+| `/21` | `255.255.248.0`   | 2,046                 | `/27` | `255.255.255.224` | 30                    |
+| `/22` | `255.255.252.0`   | 1,022                 | `/28` | `255.255.255.240` | 14                    |
+| `/23` | `255.255.254.0`   | 510                   | `/29` | `255.255.255.248` | 6                     |
+| `/24` | `255.255.255.0`   | 254                   | `/30` | `255.255.255.252` | 2                     |
+
 
 <sub>*For conventional IPv4 subnets; special-purpose prefixes have different rules.</sub>
 
@@ -119,7 +131,19 @@ flowchart LR
     D -. "Goal: D ↔ Internet" .- I
 ```
 
-**How to solve it:** Make C and R2 share `192.168.0.0/24`, and make D and R2 share D's fixed `/28` network. Put R1 and R2 on the `10.0.0.0/24` transit segment. Configure C and D with their local gateway addresses, then add R1's route for `192.168.0.0/26` toward R2 and R2's route for `10.0.0.0/8` toward R1. Verify the route both ways and finish with the Internet/default route.
++ __Topology overview:__ A two-router linear chain separating two local stub networks (office.non-real.com and home.non-real.com) from the external Internet node. R2 acts as the local distribution router directly attached to both end hosts, while R1 acts as the edge gateway bridging the internal transit link to the Internet.
+
++ __Connectivity objectives:__
+	+ Local inter-LAN communication between `host C and host D through R2`.
+	+ External reachability between both internal hosts `(C and D)` and the `Internet node` across both `routers`.
+
+__Key architectural focus:__
+
++ __Directly connected segment alignment:__ Each stub network `(C–R2 and D–R2)` and the inter-router transit link `(R1–R2)` forms an independent broadcast domain requiring compatible network boundaries and non-overlapping address spaces.
+
++ __Asymmetric subnet boundaries:__ The two stub LAN's behind `R2` differ in host capacity, requiring careful verification of mask boundaries so each router interface falls inside the valid usable host range of its attached network.
+
++ __Multi-hop forwarding and return paths:__ While `R2` has direct visibility into both local LAN's for `C ↔ D` traffic, Internet-bound packets require an outbound path from `R2 through R1`, and `R1` requires explicit return knowledge of the stub networks behind R2 so reply packets are routed back rather than dropped.
 
 ### Level 9
 
@@ -146,7 +170,20 @@ flowchart LR
     C -. "Goal: C ↔ D" .- C
 ```
 
-**How to solve it:** Put A, B, and R1's switch-facing interface on a valid common LAN. C and R2's `R22` interface belong to `10.0.0.0/24`. D and R2's `R23` interface must share the randomized `/18` network. Configure R1–R2 as a distinct `/30` link, route remote networks toward the correct adjacent router, and add default routes for Internet reachability. Trace R1, R2, and the Internet routes in both directions.
+**Topology overview:** Introduces a Layer 2 switch (`neutron`) on the `R1` (`proton`) side alongside a second router (`boson`) serving two separate stub networks (`cation` and `gluon`). `R1` connects simultaneously to the `Internet`, the switched LAN, and a point-to-point transit link to `R2`.
+
+**Connectivity objectives:**
+- Intra-LAN communication between hosts `A` (`meson`) and `B` (`ion`) across the Layer 2 switch.
+- Inter-LAN communication between hosts `C` (`cation`) and `D` (`gluon`) via `R2`.
+- End-to-end reachability across the inter-router transit link and out to the `Internet`
+
+**Key architectural focus:**
+
+- **Layer 2 broadcast domain unification:** Because `neutron` operates at the Data Link layer without routing between IP subnets, hosts `A`, `B`, and `R1`'s switch-facing interface share a single broadcast domain and must belong to the same logical subnet.
+    
+- **Point-to-point transit isolation:** The link connecting `R1` and `R2` carries only router-to-router transit traffic and must be isolated in its own dedicated subnet without colliding with any host LAN.
+    
+- **Selective static routing vs. default routes:** End hosts rely on their local router interface as a default gateway for non-local destinations, while the routers must distinguish between traffic destined for remote internal subnets (forwarded across the transit link) and external traffic (forwarded toward the Internet edge).
 
 ### Level 10
 
@@ -175,7 +212,20 @@ flowchart LR
     H3 -. "Goal: H3 ↔ Internet" .- I
 ```
 
-**How to solve it:** Align H1 and H2 with R1's switch-facing `/25` LAN and set their gateway to R1. Align H3 with R2's `10.0.0.0/24` interface and H4 with R2's `/26` interface. Configure R1–R2 as a compatible `/30` link. R1 needs routes for both the `10.0.0.0/8` side and the H4 `/26` destination, while R2 needs a default route toward R1; keep all gateway and return routes consistent. Test every pair from the objectives, including both directions.
+**Topology overview:** Combines every architectural element from earlier levels—an edge router (`Router one`), a Layer 2 switched LAN (`Switch one` with `Host one` and `Host two`), a point-to-point router transit link, an internal distribution router (`Router two`), two distinct stub LAN's (`Host three` and `Host four`), and external `Internet` access.
+
+**Connectivity objectives:**
+- Local switched communication between `Host one` and `Host two`.
+- Router-mediated communication between `Host three` and `Host four`.
+- Bidirectional reachability between internal hosts across `R1` and `R2`, as well as outbound and return access to the `Internet`.
+
+**Key architectural focus:**
+
+- **Preventing subnet overlap under VLSM:** Separate segments in this topology share common leading address octets while using different prefix lengths. Properly partitioning these ranges ensures that the switched LAN on `R1` and the stub LAN on `R2` occupy strictly disjoint address blocks without overlapping network or broadcast boundaries.
+
+- **End-to-end interface consistency:** Every point-to-point link, switched segment, and host gateway must align cleanly with its directly connected router interface before inter-router routes can function.
+
+- **Symmetric routing across multiple hops:** Traffic traversing from hosts behind `R2` to either the switched LAN on `R1` or the `Internet` passes through multiple routing decisions; both routers must hold accurate next-hop entries for remote networks as well as matching return paths for reply traffic.
 
 ### A repeatable troubleshooting checklist
 
@@ -191,19 +241,15 @@ flowchart LR
 ```text
 .
 ├── README.md
-├── NetPract_subject.pdf
 ├── media/
 │   ├── file_handling_3.webp
 │   ├── tcp-layers.webp
 │   └── working-of-tcp.webp
 └── confgurations_levels_js/
-    ├── intro.js
     ├── level1.js ... level10.js
-    ├── show.js
-    └── sim.js
 ```
 
-The JavaScript files describe/reference the level topologies. The spelling `confgurations_levels_js` is the directory name as it exists in this repository.
+The JavaScript files describe/reference the level topologies and there solution are stored in `confgurations_levels_js` directory.
 
 ## Submission
 
@@ -230,4 +276,4 @@ IPv4 and TCP/IP addressing; subnet masks and CIDR; network and broadcast address
 
 ### AI use
 
-AI was used as a supplementary aid to organize and improve this documentation, clarify networking explanations, and review subnetting concepts. AI-generated material was checked against the project subject and repository content. The level walkthroughs describe a reasoning approach rather than guaranteeing a single configuration for randomized exercises. The learner remains responsible for understanding and validating all submitted work, consistent with the subject's guidance on peer review and responsible AI use.
+AI was used as a supplementary aid to organize and improve this documentation, clarify networking explanations, and review subnetting concepts. AI-generated material was checked against the project subject and repository content. The level walkthroughs describe a reasoning approach rather than guaranteeing a single configuration for randomized exercises.
